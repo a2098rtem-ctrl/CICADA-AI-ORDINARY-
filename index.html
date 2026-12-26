@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d16">
+<title>CICADA 3301 — CONTACT</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d16;color:#eaf2ff;font-family:Arial,sans-serif}
+header{padding:22px 18px;border-bottom:1px solid #263449;background:#101827}
+.logo{font-size:19px;letter-spacing:3px;font-weight:bold}
+.sub{font-size:11px;color:#7e9bbd;margin-top:7px;letter-spacing:2px}
+main{max-width:760px;margin:auto;padding:18px}
+.status{padding:12px;border:1px solid #263449;border-radius:12px;color:#91a9c5;font-size:13px;margin-bottom:16px}
+#messages{min-height:48vh;max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.msg{padding:14px 16px;border-radius:15px;max-width:90%;line-height:1.5;white-space:pre-wrap}
+.bot{background:#172438;border:1px solid #2c4667;align-self:flex-start}
+.user{background:#164b66;align-self:flex-end}
+small{display:block;color:#89a9c9;margin-top:7px;font-size:11px}
+.controls{display:flex;gap:9px;margin-top:14px}
+input,textarea{background:#111c2c;color:white;border:1px solid #344962;border-radius:12px;padding:14px;font-size:15px;width:100%;outline:none}
+button{background:#173e58;color:white;border:1px solid #347da1;border-radius:12px;padding:13px 17px;font-size:14px}
+button:active{opacity:.7}
+.controls button{min-width:76px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.actions button{font-size:12px;padding:9px 12px}
+.panel{margin-top:20px;padding:16px;background:#101827;border:1px solid #263449;border-radius:15px}
+.panel h3{margin:0 0 12px;font-size:15px}
+.panel p{font-size:13px;color:#91a9c5;line-height:1.5}
+#correction{display:none;margin-top:12px}
+#correction textarea{min-height:90px}
+#settings{display:none}
+footer{text-align:center;color:#536981;font-size:11px;padding:25px}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">CICADA 3301</div>
+ <div class="sub">CONTACT / INTELLIGENCE SYSTEM</div>
+</header>
+<main>
+ <div class="status" id="status">● Ядро не подключено — настрой адрес сервера</div>
+ <div id="messages">
+  <div class="msg bot">CONTACT активирован. Привет! Задай мне вопрос. Я постараюсь ответить.</div>
+ </div>
+ <div class="controls">
+  <input id="question" placeholder="Напиши сообщение..." autocomplete="off">
+  <button id="send">➤</button>
+ </div>
+ <div class="actions">
+  <button id="correctBtn">✓ Правильно</button>
+  <button id="wrongBtn">✕ Неправильно</button>
+ </div>
+ <div id="correction" class="panel">
+  <h3>Обучение CONTACT</h3>
+  <p>Напиши правильный ответ. Исправление будет отправлено серверу.</p>
+  <textarea id="correctAnswer" placeholder="Правильный ответ..."></textarea>
+  <button id="saveCorrection" style="margin-top:10px">Сохранить исправление</button>
+ </div>
+ <section class="panel">
+  <h3>Система обучения</h3>
+  <p id="learning">Исправления будут храниться в серверной базе после подключения ядра.</p>
+ </section>
+ <section class="panel">
+  <h3>Настройки ядра</h3>
+  <button id="settingsBtn">Настроить API</button>
+  <div id="settings">
+   <p>Адрес сервера CONTACT:</p>
+   <input id="api" placeholder="https://адрес-твоего-сервера">
+   <button id="saveApi" style="margin-top:10px">Сохранить адрес</button>
+  </div>
+ </section>
+</main>
+<footer>CICADA 3301 CONTACT · LEARNING PROJECT</footer>
+<script>
+const $=id=>document.getElementById(id);
+let api=localStorage.getItem("contact_api")||"";
+let lastQuestion="",lastAnswer="",lastVerdict="";
+function status(t){$("status").textContent="● "+t}
+function add(text,who){
+ const d=document.createElement("div");
+ d.className="msg "+who;
+ d.textContent=text;
+ $("messages").appendChild(d);
+ $("messages").scrollTop=$("messages").scrollHeight;
+ return d;
+}
+function endpoint(path){return api.replace(/\/+$/,"")+path}
+async function check(){
+ if(!api){status("Ядро не подключено — настрой адрес сервера");return}
+ try{
+  const r=await fetch(endpoint("/health"));
+  if(!r.ok)throw Error();
+  status("Сервер CONTACT доступен");
+ }catch(e){status("Нет связи с сервером");}
+}
+async function send(){
+ const q=$("question").value.trim();
+ if(!q)return;
+ $("question").value="";
+ add(q,"user");
+ lastQuestion=q;lastAnswer="";
+ const wait=add("CONTACT обрабатывает запрос...","bot");
+ try{
+  if(!api)throw Error("Сначала подключи сервер в настройках.");
+  const r=await fetch(endpoint("/chat"),{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({question:q})
+  });
+  const data=await r.json();
+  if(!r.ok)throw Error(data.detail||"Ошибка сервера");
+  lastAnswer=data.answer||data.response||data.reply||"Сервер не вернул текст ответа.";
+  wait.textContent=lastAnswer;
+  lastVerdict="";
+ }catch(e){wait.textContent="Не удалось получить ответ: "+e.message;}
+}
+$("send").onclick=send;
+$("question").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+$("correctBtn").onclick=async()=>{
+ if(!lastQuestion||!lastAnswer)return alert("Сначала получи ответ CONTACT.");
+ await feedback("correct","");
+};
+$("wrongBtn").onclick=()=>{
+ if(!lastQuestion||!lastAnswer)return alert("Сначала получи ответ CONTACT.");
+ $("correction").style.display="block";
+};
+async function feedback(verdict,correction){
+ try{
+  if(!api)throw Error("Сервер не подключён.");
+  const r=await fetch(endpoint("/feedback"),{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({question:lastQuestion,answer:lastAnswer,verdict,correction})
+  });
+  const data=await r.json();
+  if(!r.ok)throw Error(data.detail||"Не удалось сохранить");
+  lastVerdict=verdict;
+  $("learning").textContent="Обратная связь отправлена серверу. Спасибо за обучение!";
+  $("correction").style.display="none";
+ }catch(e){alert("Ошибка обучения: "+e.message);}
+}
+$("saveCorrection").onclick=()=>{
+ const answer=$("correctAnswer").value.trim();
+ if(!answer)return alert("Введи правильный ответ.");
+ feedback("incorrect",answer);
+ $("correctAnswer").value="";
+};
+$("settingsBtn").onclick=()=>{
+ $("settings").style.display=$("settings").style.display==="block"?"none":"block";
+ $("api").value=api;
+};
+$("saveApi").onclick=()=>{
+ api=$("api").value.trim().replace(/\/+$/,"");
+ localStorage.setItem("contact_api",api);
+ check();
+};
+check();
+</script>
+</body>
+</html>
